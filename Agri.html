@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Agri Smart Dashboard</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<style>
+
+body{
+  font-family: Arial;
+  background:#eaecef;
+  text-align:center;
+  margin:0;
+}
+
+/* HEADER */
+.app-header{
+  background:#2e7d32;
+  color:white;
+  padding:15px;
+  font-size:22px;
+  font-weight:bold;
+}
+
+/* TOP DASHBOARD */
+.top-panel{
+  display:flex;
+  justify-content:center;
+  gap:15px;
+  padding:15px;
+  flex-wrap:wrap;
+}
+
+.ui-card{
+  width:180px;
+  background:white;
+  border-radius:15px;
+  padding:12px;
+  box-shadow:0 4px 12px rgba(0,0,0,0.15);
+}
+
+.icon{ font-size:35px; }
+.label{ font-size:18px; font-weight:bold; }
+.value{ font-size:26px; margin-top:6px; }
+
+/* ENERGY PANEL */
+.main-box{
+  width:90%;
+  margin:auto;
+  padding:15px;
+  background:#dcdcdc;
+  border-radius:12px;
+  border:2px solid #555;
+}
+
+.phase-container{
+  display:flex;
+  justify-content:space-around;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.phase-card{
+  width:300px;
+  background:white;
+  border-radius:12px;
+  padding:12px;
+}
+
+.phase-title{
+  padding:10px;
+  font-size:20px;
+  font-weight:bold;
+  border-radius:8px;
+}
+
+.p1{background:#ff3b30;color:white;}
+.p2{background:#ffeb3b;}
+.p3{background:#17c1e8;color:white;}
+
+.value-box{
+  background:#f3f3f3;
+  border:2px solid #777;
+  padding:10px;
+  border-radius:10px;
+  margin:8px 0;
+  font-size:18px;
+}
+
+/* CARDS */
+.card{
+  background:white;
+  width:320px;
+  margin:15px auto;
+  padding:15px;
+  border-radius:12px;
+  box-shadow:0 4px 12px rgba(0,0,0,0.15);
+}
+
+.btn{
+  padding:10px 25px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+  color:white;
+  margin:6px;
+}
+
+.on{background:#27ae60;}
+.off{background:#c0392b;}
+.set{background:#007bff;}
+
+.status{font-weight:bold;}
+
+</style>
+</head>
+
+
+<body>
+
+<div class="app-header">AGRISENSE-X</div>
+
+<!-- ================= TOP ================= -->
+
+<div class="card">
+<h2>MQTT Mode Select</h2>
+<button class="btn on" onclick="setMode('WIFI')">WIFI MODE</button>
+<button class="btn off" onclick="setMode('GSM')">GSM MODE</button>
+<div id="modeStatus" class="status">Mode: --</div>
+</div>
+
+
+<div class="top-panel">
+
+  <div class="ui-card">
+    <div class="icon">🌤️</div>
+    <div class="label">Temperature</div>
+    <div class="value" id="loraRx">--</div>
+  </div>
+
+ 
+
+</div>
+
+<!-- ================= ENERGY ================ -->
+<div class="main-box">
+<div class="phase-container">
+
+  <div class="phase-card">
+    <div class="phase-title p1">PHASE 1</div>
+    <div class="value-box">Voltage : <span id="p1v">0.00</span> V</div>
+    <div class="value-box">Current : <span id="p1i">0.00</span> A</div>
+    <div class="value-box">Power   : <span id="p1p">0.00</span> W</div>
+    <div class="value-box">Energy  : <span id="p1e">0.000</span> kWh</div>
+  </div>
+
+  <div class="phase-card">
+    <div class="phase-title p2">PHASE 2</div>
+    <div class="value-box">Voltage : <span id="p2v">0.00</span> V</div>
+    <div class="value-box">Current : <span id="p2i">0.00</span> A</div>
+    <div class="value-box">Power   : <span id="p2p">0.00</span> W</div>
+    <div class="value-box">Energy  : <span id="p2e">0.000</span> kWh</div>
+  </div>
+
+  <div class="phase-card">
+    <div class="phase-title p3">PHASE 3</div>
+    <div class="value-box">Voltage : <span id="p3v">0.00</span> V</div>
+    <div class="value-box">Current : <span id="p3i">0.00</span> A</div>
+    <div class="value-box">Power   : <span id="p3p">0.00</span> W</div>
+    <div class="value-box">Energy  : <span id="p3e">0.000</span> kWh</div>
+  </div>
+
+</div>
+</div>
+
+<!-- ================= THRESHOLD ================= -->
+<div class="card">
+<h2>⚙️ Protection Threshold</h2>
+
+Voltage Cut-off<br>
+<input id="vThresh" type="number" disabled><br>
+
+Current Cut-off<br>
+<input id="iThresh" type="number" step="0.1" disabled><br>
+
+<button class="btn set" onclick="enableEdit()">EDIT</button>
+<button class="btn on" id="updateBtn" onclick="updateSettings()" disabled>UPDATE</button>
+
+<div id="setStatus" class="status">Locked</div>
+
+<p>
+ Current Settings:<br>
+ Voltage = <b id="showV">--</b> V<br>
+ Current = <b id="showI">--</b> A
+</p>
+</div>
+
+<div class="card">
+<h2>Valve Control</h2>
+
+<h3>Valve 1</h3>
+<button class="btn on" onclick="valveCmd('V1=ON')">ON</button>
+<button class="btn off" onclick="valveCmd('V1=OFF')">OFF</button>
+
+<h3>Valve 2</h3>
+<button class="btn on" onclick="valveCmd('V2=ON')">ON</button>
+<button class="btn off" onclick="valveCmd('V2=OFF')">OFF</button>
+
+<h3>Valve 3</h3>
+<button class="btn on" onclick="valveCmd('V3=ON')">ON</button>
+<button class="btn off" onclick="valveCmd('V3=OFF')">OFF</button>
+
+<div id="v1Status" class="status">Valve 1: --</div>
+<div id="v2Status" class="status">Valve 2: --</div>
+<div id="v3Status" class="status">Valve 3: --</div>
+
+</div>
+
+
+<!-- ================= MOTOR ================= -->
+<div class="card">
+<h2>Motor Control</h2>
+
+<button class="btn on" onclick="motorOn()">MOTOR ON</button>
+<button class="btn off" onclick="motorOff()">MOTOR OFF</button>
+
+<div id="motorStatus" class="status">Motor: --</div>
+</div>
+
+<div class="card">
+<h2>Motor 2 Control</h2>
+
+<button class="btn on" onclick="motor2On()">MOTOR 2 ON</button>
+<button class="btn off" onclick="motor2Off()">MOTOR 2 OFF</button>
+
+<div id="motorStatus2" class="status">Motor 2: --</div>
+</div>
+
+
+
+<script>
+
+const DATA_TOPIC="anuja/esp32/pzem/energy_001";
+const CONTROL_TOPIC="anuja/esp32/motor/control";
+const STATUS_TOPIC="anuja/esp32/motor/status";
+const CONTROL_TOPIC2="anuja/esp32/motor2/control";
+const STATUS_TOPIC2="anuja/esp32/motor2/status";
+const SETTINGS_TOPIC="anuja/esp32/settings";
+const MODE_TOPIC = "anuja/esp32/mqtt_mode";
+const MODE_STATUS_TOPIC = "anuja/esp32/mode/status";
+const VALVE_STATUS_TOPIC = "anuja/esp32/valve/status";
+const VALVE_CONTROL_TOPIC = "anuja/esp32/valve/control";
+const LORA_RX_TOPIC="anuja/esp32/lora/rx";
+
+const motorStatus=document.getElementById("motorStatus");
+const setStatus=document.getElementById("setStatus");
+
+const vInput=document.getElementById("vThresh");
+const iInput=document.getElementById("iThresh");
+const updateBtn=document.getElementById("updateBtn");
+
+const showV=document.getElementById("showV");
+const showI=document.getElementById("showI");
+
+
+const client=mqtt.connect("wss://test.mosquitto.org:8081/mqtt");
+
+//let lastEnergy=Date.now();
+let lastLoRa=Date.now();
+
+let V1,V2,V3;
+
+client.on("connect",()=>{
+
+ client.subscribe(DATA_TOPIC);
+ client.subscribe(STATUS_TOPIC);
+ client.subscribe(STATUS_TOPIC2);
+client.subscribe(CONTROL_TOPIC2);
+client.subscribe(MODE_TOPIC);
+client.subscribe(MODE_STATUS_TOPIC);
+client.subscribe(VALVE_STATUS_TOPIC);
+
+
+ 
+ client.subscribe(LORA_RX_TOPIC);
+ client.subscribe(SETTINGS_TOPIC);  // IMPORTANT
+});
+
+
+// =============== HANDLE MQTT =================
+client.on("message",(topic,message)=>{
+
+if (topic === VALVE_STATUS_TOPIC) {
+
+  const msg = message.toString().trim();
+  console.log("VALVE STATUS RX:", msg);
+
+  msg.split(",").forEach(p => {
+    const [k, v] = p.split("=");
+
+    if (k === "V1") V1 = v;
+    if (k === "V2") V2 = v;
+    if (k === "V3") V3 = v;
+    
+    // console.log("V1 =", V1, "V2 =", V2, "V3 =", V3);
+
+
+    // Track last ON valve
+    if (v === "ON") lastOnValve = k;
+  });
+
+  // 🚨 SAFETY: at least ONE valve must be ON
+  if (V1 === "OFF" && V2 === "OFF" && V3 === "OFF") {
+
+    console.warn("All valves OFF → restoring last ON valve:", lastOnValve);
+    
+
+    client.publish(VALVE_CONTROL_TOPIC, `${lastOnValve}=ON`);
+
+    // Optimistically update local state
+    if (lastOnValve === "V1") V1 = "ON";
+    if (lastOnValve === "V2") V2 = "ON";
+    if (lastOnValve === "V3") V3 = "ON";
+  }
+
+  // Update UI
+  document.getElementById("v1Status").innerText = "Valve 1: " + V1;
+  document.getElementById("v2Status").innerText = "Valve 2: " + V2;
+  document.getElementById("v3Status").innerText = "Valve 3: " + V3;
+
+  return;
+}
+
+
+
+if(topic===LORA_RX_TOPIC){
+ document.getElementById("loraRx").innerText=message.toString();
+ lastLoRa=Date.now();
+ return;
+}
+
+// MOTOR STATUS
+if (topic === STATUS_TOPIC) {
+
+  const m = message.toString().trim();  // ✅ FIX
+
+  console.log("Motor STATUS RX:", m);
+
+  motorStatus.innerText = "Motor: " + m;
+
+  if (m === "ON") {
+    motorStatus.style.color = "green";
+  } else {
+    motorStatus.style.color = "red";
+  }
+
+  return;
+}
+
+if(topic===STATUS_TOPIC2){
+ document.getElementById("motorStatus2").innerText="Motor 2: "+message.toString();
+ document.getElementById("motorStatus2").style.color =
+   (message=="ON")?"green":"red";
+ return;
+}
+
+if (topic === MODE_STATUS_TOPIC) {
+  document.getElementById("modeStatus").innerText =
+    "Mode: " + message.toString();
+  return;
+}
+
+// SETTINGS FROM ESP
+if(topic===SETTINGS_TOPIC){
+ try{
+   let s = JSON.parse(message.toString());
+   vInput.value=s.v_thresh;
+   iInput.value=s.i_thresh;
+
+   showV.innerText=s.v_thresh;
+   showI.innerText=s.i_thresh;
+
+   localStorage.setItem("vThresh",s.v_thresh);
+   localStorage.setItem("iThresh",s.i_thresh);
+
+   setStatus.innerText="Locked";
+   setStatus.style.color="green";
+ }catch(e){}
+ return;
+}
+
+
+// ENERGY
+if(topic!==DATA_TOPIC) return;
+
+//lastEnergy=Date.now();
+const d=JSON.parse(message.toString());
+updatePhase(1,d.p1);
+updatePhase(2,d.p2);
+updatePhase(3,d.p3);
+
+});
+
+
+function updatePhase(p,d){
+document.getElementById(`p${p}v`).innerText=d.v.toFixed(2);
+document.getElementById(`p${p}i`).innerText=d.i.toFixed(2);
+document.getElementById(`p${p}p`).innerText=d.p.toFixed(2);
+document.getElementById(`p${p}e`).innerText=d.e.toFixed(3);
+}
+
+function motorOn(){client.publish(CONTROL_TOPIC,"ON");}
+function motorOff(){client.publish(CONTROL_TOPIC,"OFF");}
+
+function motor2On(){client.publish(CONTROL_TOPIC2,"ON");}
+function motor2Off(){client.publish(CONTROL_TOPIC2,"OFF");}
+
+
+function valveCmd(cmd) {
+
+  // cmd example: "V1=ON" or "V2=OFF"
+  const [targetValve, action] = cmd.split("=");
+
+
+  let states = {
+    V1: V1,
+    V2: V2,
+    V3: V3
+  };
+
+  console.log("Before:", states, "Command:", cmd);
+
+  if (action === "OFF") {
+
+    const onValves = Object.keys(states).filter(v => states[v] === "ON");
+
+    if (onValves.length === 1 && onValves[0] === targetValve) {
+      console.warn("🚫 Blocked: At least one valve must remain ON");
+      alert("At least one valve must remain ON");
+      return; // STOP here
+    }
+  }
+
+  client.publish(VALVE_CONTROL_TOPIC, cmd);
+  console.log("✅ Command sent:", cmd);
+
+  states[targetValve] = action;
+
+  V1 = states.V1;
+  V2 = states.V2;
+  V3 = states.V3;
+
+  if (action === "ON") {
+    lastOnValve = targetValve;
+  }
+
+  // Update UI immediately
+  document.getElementById("v1Status").innerText = "Valve 1: " + V1;
+  document.getElementById("v2Status").innerText = "Valve 2: " + V2;
+  document.getElementById("v3Status").innerText = "Valve 3: " + V3;
+}
+
+
+
+
+  
+
+function setMode(mode){
+ client.publish(MODE_TOPIC, mode,{ retain:true});
+ document.getElementById("modeStatus").innerText = "Mode: " + mode;
+}
+
+function enableEdit(){
+ vInput.disabled=false;
+ iInput.disabled=false;
+ updateBtn.disabled=false;
+ setStatus.innerText="✏️ Edit Mode Enabled";
+ setStatus.style.color="orange";
+}
+
+
+function updateSettings(){
+
+const v=parseFloat(vInput.value);
+const i=parseFloat(iInput.value);
+
+if(isNaN(v)||isNaN(i)){
+ setStatus.innerText="❌ Invalid Values";
+ setStatus.style.color="red";
+ return;
+}
+
+const payload=JSON.stringify({v_thresh:v,i_thresh:i});
+client.publish(SETTINGS_TOPIC,payload);
+
+showV.innerText=v;
+showI.innerText=i;''
+
+vInput.disabled=true;
+iInput.disabled=true;
+updateBtn.disabled=true;
+
+setStatus.innerText="Locked";
+setStatus.style.color="green";
+}
+
+
+// AUTO RESET
+setInterval(()=>{
+
+// if(Date.now()-lastEnergy>3000){
+// ["1","2","3"].forEach(p=>{
+// document.getElementById(`p${p}v`).innerText="0.00";
+// document.getElementById(`p${p}i`).innerText="0.00";
+// document.getElementById(`p${p}p`).innerText="0.00";
+// document.getElementById(`p${p}e`).innerText="0.000";
+// });
+// }
+
+if(Date.now()-lastLoRa>3000){
+document.getElementById("loraRx").innerText="--";
+}
+
+
+},500);
+
+</script>
+
+</body>
+</html>
+
